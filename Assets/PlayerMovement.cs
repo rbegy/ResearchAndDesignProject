@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController))]
-public class PlayerMovement : MonoBehaviour
+public class PlayerMovement : NetworkBehaviour
 {
     public float walkSpeed = 2f;
     public float runSpeed = 5f;
@@ -19,19 +21,47 @@ public class PlayerMovement : MonoBehaviour
     private bool running = false;
 
     private InputAction sprintAction;
+    public PlayerInput playerInput;
+
+    private GameObject camera;
 
 
-    void Start()
+    void Awake()
     {
         controller = GetComponent<CharacterController>(); //Grabs the character controller
         animator = GetComponent<Animator>(); //Grabs the animator
-
-
-        //Gets whether the player is pressing the Sprint key (which i set to left shift) and turns it into a boolean
-        sprintAction = GetComponent<PlayerInput>().actions["Sprint"]; 
+        playerInput = GetComponent<PlayerInput>();
+        camera = GetComponentInChildren<Camera>().gameObject;
     }
+
+    public override void OnNetworkSpawn()
+    {
+        if (!IsOwner)
+        {
+            if (camera != null)
+            {
+                camera.SetActive(false);
+            }
+            if (playerInput != null)
+            {
+                playerInput.enabled = false;
+            }
+            return;
+        }
+
+
+        if (camera != null)
+        {
+            camera.SetActive(true);
+        }
+
+        sprintAction = GetComponent<PlayerInput>().actions["Sprint"];
+    }
+
     void Update()
     {
+        if (!IsOwner || !IsSpawned) return;
+
         isGrounded = controller.isGrounded; //Checks if the player is grounded using the character controller
         running = sprintAction.IsPressed(); //Checks if the player is running
 
@@ -62,7 +92,9 @@ public class PlayerMovement : MonoBehaviour
     //Implementing the new input system
     void OnJump() //On Space the player jumps
     {
-        if(isGrounded) //Checks if the player is on the ground
+        if (!IsOwner) return;
+
+        if (isGrounded) //Checks if the player is on the ground
         {
             velocity.y = Mathf.Sqrt(jumpForce * -2f * gravity);
 
@@ -72,6 +104,8 @@ public class PlayerMovement : MonoBehaviour
 
     void OnMove(InputValue value) //Sees if any of the inputs will move the player
     {
+        if (!IsOwner) return;
+
         movement = value.Get<Vector2>();
     }
 }
